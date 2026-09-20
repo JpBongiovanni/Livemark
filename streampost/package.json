@@ -1,0 +1,11 @@
+{
+  "name": "streampost",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/generate-icons.mjs && node build.mjs",
+    "dev": "node scripts/generate-icons.mjs && node --watch build.mjs",
+    "test": "node --experimental-strip-types --test src/shared/export/export.test.ts"
+  }
+}

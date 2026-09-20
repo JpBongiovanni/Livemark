@@ -1,0 +1,120 @@
+(function() {
+	//#region streampost/src/shared/types.ts
+	var DEFAULT_OPTIONS = {
+		defaultMarkTitle: "Mark",
+		autoPrependStreamStart: true,
+		transcriptTimestamps: true,
+		defaultOffsetMs: 0
+	};
+	//#endregion
+	//#region streampost/src/shared/storage.ts
+	var SESSION_CAP = 20;
+	var KEYS = {
+		sessions: "sp.sessions",
+		marks: "sp.marks",
+		cues: "sp.cues",
+		options: "sp.options",
+		activeSessionId: "sp.activeSessionId"
+	};
+	function emptyStore() {
+		return {
+			sessions: [],
+			marks: [],
+			cues: [],
+			options: { ...DEFAULT_OPTIONS },
+			activeSessionId: null
+		};
+	}
+	function area() {
+		try {
+			return chrome?.storage?.local ?? null;
+		} catch {
+			return null;
+		}
+	}
+	async function loadStore() {
+		const a = area();
+		if (!a) return emptyStore();
+		const raw = await a.get([
+			KEYS.sessions,
+			KEYS.marks,
+			KEYS.cues,
+			KEYS.options,
+			KEYS.activeSessionId
+		]);
+		return {
+			sessions: Array.isArray(raw[KEYS.sessions]) ? raw[KEYS.sessions] : [],
+			marks: Array.isArray(raw[KEYS.marks]) ? raw[KEYS.marks] : [],
+			cues: Array.isArray(raw[KEYS.cues]) ? raw[KEYS.cues] : [],
+			options: {
+				...DEFAULT_OPTIONS,
+				...raw[KEYS.options] ?? {}
+			},
+			activeSessionId: typeof raw[KEYS.activeSessionId] === "string" ? raw[KEYS.activeSessionId] : null
+		};
+	}
+	async function saveStore(store) {
+		const a = area();
+		if (!a) return;
+		await a.set({
+			[KEYS.sessions]: store.sessions,
+			[KEYS.marks]: store.marks,
+			[KEYS.cues]: store.cues,
+			[KEYS.options]: store.options,
+			[KEYS.activeSessionId]: store.activeSessionId
+		});
+	}
+	function evictOldest(store) {
+		if (store.sessions.length <= SESSION_CAP) return store;
+		const drop = [...store.sessions].sort((a, b) => a.startedAtMs - b.startedAtMs).slice(0, store.sessions.length - SESSION_CAP).map((s) => s.id);
+		const dropSet = new Set(drop);
+		return {
+			...store,
+			sessions: store.sessions.filter((s) => !dropSet.has(s.id)),
+			marks: store.marks.filter((m) => !dropSet.has(m.sessionId)),
+			cues: store.cues.filter((c) => !dropSet.has(c.sessionId)),
+			activeSessionId: store.activeSessionId && dropSet.has(store.activeSessionId) ? null : store.activeSessionId
+		};
+	}
+	async function mutateStore(fn) {
+		const next = evictOldest(fn(await loadStore()));
+		await saveStore(next);
+		return next;
+	}
+	async function saveOptions(patch) {
+		return (await mutateStore((s) => ({
+			...s,
+			options: {
+				...s.options,
+				...patch
+			}
+		}))).options;
+	}
+	//#endregion
+	//#region streampost/src/options/options.ts
+	async function init() {
+		const { options } = await loadStore();
+		const title = document.getElementById("defaultMarkTitle");
+		const prepend = document.getElementById("autoPrependStreamStart");
+		const ts = document.getElementById("transcriptTimestamps");
+		const off = document.getElementById("defaultOffsetSec");
+		title.value = options.defaultMarkTitle;
+		prepend.checked = options.autoPrependStreamStart;
+		ts.checked = options.transcriptTimestamps;
+		off.value = String(Math.round(options.defaultOffsetMs / 1e3));
+		const persist = () => {
+			saveOptions({
+				defaultMarkTitle: title.value,
+				autoPrependStreamStart: prepend.checked,
+				transcriptTimestamps: ts.checked,
+				defaultOffsetMs: Number(off.value) * 1e3 || 0
+			});
+		};
+		title.addEventListener("change", persist);
+		prepend.addEventListener("change", persist);
+		ts.addEventListener("change", persist);
+		off.addEventListener("change", persist);
+	}
+	init();
+	//#endregion
+})();

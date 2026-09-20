@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Livemark options</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Livemark</h1>
+      <p class="lede">Owner defaults. Collaborator and Studio writeback land in a later version.</p>
+
+      <label>Default mark title
+        <input id="defaultMarkTitle" type="text" maxlength="80" />
+      </label>
+      <label class="check"><input id="autoPrependStreamStart" type="checkbox" /> Auto-prepend “Stream start” on chapter export</label>
+      <label class="check"><input id="transcriptTimestamps" type="checkbox" /> Show caption timestamps in transcript</label>
+      <label>Default offset (seconds)
+        <input id="defaultOffsetSec" type="number" step="1" />
+      </label>
+
+      <section class="hint">
+        <h2>Keyboard shortcuts</h2>
+        <p>Save mark: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></p>
+        <p>Open side panel: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></p>
+        <p>Change them in <code>chrome://extensions/shortcuts</code>.</p>
+      </section>
+
+      <section class="soon">
+        <h2>YouTube account (coming soon)</h2>
+        <button disabled>Connect channel</button>
+      </section>
+      <section class="soon">
+        <h2>Invite mods (coming soon)</h2>
+        <button disabled>Create invite</button>
+      </section>
+    </main>
+    <script src="../options.js"></script>
+  </body>
+</html>

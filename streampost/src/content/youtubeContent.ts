@@ -1,0 +1,148 @@
+/**
+ * YouTube content script. SPA-safe: rebinds on yt-navigate-finish / popstate /
+ * player rebuilds. Never throws past the top-level try/catch.
+ */
+
+import type { CaptionCue, RuntimeMessage, StreamSession } from '../shared/types';
+import { loadStore } from '../shared/storage';
+import {
+  addMark,
+  ingestCues,
+  markSessionEnded,
+  upsertLiveSession,
+} from '../shared/session';
+import { detectPageContext } from './streamDetector';
+import { findVideo, readPlayerClock } from './playerClock';
+import { captionsPresent, startCaptionObserver } from './captionObserver';
+
+let currentVideoId: string | null = null;
+let currentSessionId: string | null = null;
+let lastStatus: StreamSession['status'] | 'unknown' = 'unknown';
+let stopCaptions: (() => void) | null = null;
+let videoObserver: MutationObserver | null = null;
+
+function log(...args: unknown[]): void {
+  console.debug('[Livemark]', ...args);
+}
+
+async function ensureSession(): Promise<void> {
+  const ctx = detectPageContext();
+  if (!ctx.videoId) {
+    currentVideoId = null;
+    currentSessionId = null;
+    return;
+  }
+  currentVideoId = ctx.videoId;
+  if (ctx.status === 'live') {
+    const store = await loadStore();
+    const session = await upsertLiveSession({
+      videoId: ctx.videoId,
+      title: ctx.title,
+      defaultOffsetMs: store.options.defaultOffsetMs,
+    });
+    currentSessionId = session.id;
+    if (lastStatus !== 'live') log('live session', session.id, ctx.videoId);
+  }
+  if (lastStatus === 'live' && ctx.status !== 'live' && ctx.status !== 'unknown') {
+    const ended = await markSessionEnded(ctx.videoId);
+    if (ended) {
+      chrome.runtime.sendMessage({ type: 'SESSION_ENDED', sessionId: ended.id, videoId: ctx.videoId } satisfies RuntimeMessage).catch(() => undefined);
+    }
+  }
+  lastStatus = ctx.status === 'unknown' ? lastStatus : ctx.status;
+}
+
+function attachCaptionObserver(): void {
+  stopCaptions?.();
+  stopCaptions = startCaptionObserver({
+    getSessionId: () => currentSessionId,
+    onCues: (cues: CaptionCue[]) => {
+      ingestCues(cues).catch((err) => log('ingest', err));
+    },
+  });
+}
+
+function watchPlayerRebuild(): void {
+  videoObserver?.disconnect();
+  videoObserver = new MutationObserver(() => {
+    if (!findVideo()) return;
+    attachCaptionObserver();
+  });
+  videoObserver.observe(document.documentElement, { childList: true, subtree: true });
+}
+
+async function snapshotMark(source: 'hotkey' | 'button', title?: string): Promise<void> {
+  await ensureSession();
+  const store = await loadStore();
+  const session = store.sessions.find((s) => s.id === currentSessionId);
+  if (!session) {
+    log('no session to mark');
+    return;
+  }
+  const clock = readPlayerClock();
+  const label = (title ?? store.options.defaultMarkTitle ?? 'Mark').trim() || 'Mark';
+  await addMark({ session, rawElapsedMs: clock.rawElapsedMs, title: label, source });
+  chrome.runtime.sendMessage({ type: 'FOCUS_MARK_INPUT' } satisfies RuntimeMessage).catch(() => undefined);
+}
+
+function tabContext() {
+  const ctx = detectPageContext();
+  const clock = readPlayerClock();
+  return {
+    type: 'TAB_CONTEXT' as const,
+    onYoutube: true,
+    videoId: ctx.videoId ?? undefined,
+    title: ctx.title,
+    status: ctx.status === 'unknown' ? undefined : ctx.status,
+    rawElapsedMs: clock.rawElapsedMs,
+    captionsDetected: captionsPresent(),
+  };
+}
+
+chrome.runtime.onMessage.addListener((msg: RuntimeMessage, _s, sendResponse) => {
+  void (async () => {
+    try {
+      if (!msg || typeof msg !== 'object' || !('type' in msg)) return;
+      if (msg.type === 'MARK_NOW') {
+        await snapshotMark(msg.source);
+        sendResponse({ ok: true });
+        return;
+      }
+      if (msg.type === 'SAVE_MARK') {
+        await snapshotMark(msg.source ?? 'button', msg.title);
+        sendResponse({ ok: true });
+        return;
+      }
+      if (msg.type === 'GET_TAB_CONTEXT' || msg.type === 'PING') {
+        await ensureSession();
+        sendResponse(msg.type === 'PING' ? { type: 'PONG' } : tabContext());
+        return;
+      }
+      sendResponse({ ok: true });
+    } catch (err) {
+      log('onMessage', err);
+      sendResponse({ ok: false, error: String(err) });
+    }
+  })();
+  return true;
+});
+
+function onNavigate(): void {
+  try {
+    void ensureSession().then(attachCaptionObserver);
+  } catch (err) {
+    log('navigate', err);
+  }
+}
+
+try {
+  document.addEventListener('yt-navigate-finish', onNavigate);
+  window.addEventListener('popstate', onNavigate);
+  watchPlayerRebuild();
+  onNavigate();
+  setInterval(() => {
+    void ensureSession();
+  }, 5000);
+} catch (err) {
+  log('init', err);
+}
