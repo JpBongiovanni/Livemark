@@ -6,6 +6,7 @@ import { buildChapterBlock } from '../shared/export/chapters';
 import { buildSbv, sbvFilename } from '../shared/export/sbv';
 import { buildSrt, srtFilename } from '../shared/export/srt';
 import { buildTranscript, transcriptFilename } from '../shared/export/transcript';
+import { isLivemarkHotkey } from '../shared/keys';
 
 const root = document.getElementById('app')!;
 let store: StoreShape | null = null;
@@ -180,12 +181,7 @@ function render(): void {
   document.getElementById('markform')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const title = titleInput?.value.trim() || s.options.defaultMarkTitle || 'Mark';
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      const id = tabs[0]?.id;
-      if (id != null) {
-        chrome.tabs.sendMessage(id, { type: 'SAVE_MARK', title, source: 'button' } satisfies RuntimeMessage);
-      }
-    });
+    void chrome.runtime.sendMessage({ type: 'SAVE_MARK', title, source: 'button' } satisfies RuntimeMessage);
     if (titleInput) titleInput.value = '';
     setTimeout(() => void refresh(), 200);
   });
@@ -305,11 +301,12 @@ async function askTab(): Promise<void> {
     return;
   }
   try {
-    tab = (await chrome.tabs.sendMessage(active!.id!, { type: 'GET_TAB_CONTEXT' } satisfies RuntimeMessage)) as Extract<
-      RuntimeMessage,
-      { type: 'TAB_CONTEXT' }
-    >;
-    if (!tab || tab.type !== 'TAB_CONTEXT') tab = { type: 'TAB_CONTEXT', onYoutube: true };
+    const result = await chrome.runtime.sendMessage({ type: 'GET_TAB_CONTEXT' } satisfies RuntimeMessage);
+    tab =
+      result && typeof result === 'object' && (result as { type?: string }).type === 'TAB_CONTEXT'
+        ? (result as Extract<RuntimeMessage, { type: 'TAB_CONTEXT' }>)
+        : { type: 'TAB_CONTEXT', onYoutube: true };
+    if (!tab.videoId && active?.title) tab = { ...tab, title: active.title };
   } catch {
     tab = { type: 'TAB_CONTEXT', onYoutube: true, title: active?.title, needsReload: true };
   }
@@ -330,6 +327,21 @@ chrome.storage.onChanged.addListener(() => {
 
 void askTab();
 setInterval(() => void askTab(), 2000);
+
+window.addEventListener(
+  'keydown',
+  (e) => {
+    const which = isLivemarkHotkey(e);
+    if (!which) return;
+    e.preventDefault();
+    if (which === 'save-mark') {
+      void chrome.runtime.sendMessage({ type: 'MARK_NOW', source: 'hotkey' } satisfies RuntimeMessage);
+      lastMarkId = 'focus';
+      setTimeout(() => void refresh(), 250);
+    }
+  },
+  true,
+);
 
 void loadStore().then((s) => {
   if (s.options.defaultOffsetMs) void saveOptions({});

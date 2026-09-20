@@ -36,8 +36,21 @@ async function sendToYoutube(message: RuntimeMessage): Promise<unknown> {
   try {
     return await chrome.tabs.sendMessage(tab.id, message);
   } catch (err) {
-    console.debug('[Livemark] tab message', err);
-    return { ok: false, error: String(err) };
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ['caption-bridge.js'],
+        world: 'MAIN',
+      });
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ['content.js'],
+      });
+      return await chrome.tabs.sendMessage(tab.id, message);
+    } catch (inner) {
+      console.debug('[Livemark] tab message', err, inner);
+      return { ok: false, error: String(inner) };
+    }
   }
 }
 
@@ -61,6 +74,16 @@ chrome.runtime.onMessage.addListener((msg: RuntimeMessage, sender, sendResponse)
       const tabId = sender.tab?.id ?? (await youtubeTab())?.id;
       if (tabId != null) await openPanel(tabId);
       sendResponse({ ok: true });
+      return;
+    }
+    if (msg?.type === 'MARK_NOW' || msg?.type === 'SAVE_MARK') {
+      const result = await sendToYoutube(msg);
+      sendResponse(result ?? { ok: true });
+      return;
+    }
+    if (msg?.type === 'GET_TAB_CONTEXT' || msg?.type === 'PING') {
+      const result = await sendToYoutube(msg);
+      sendResponse(result);
       return;
     }
     if (msg?.type === 'SESSION_ENDED' && sender.tab?.id != null) {

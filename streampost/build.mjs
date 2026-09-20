@@ -10,6 +10,7 @@ const outDir = resolve(root, 'dist');
 const entries = [
   { entry: resolve(root, 'src/background/serviceWorker.ts'), fileName: 'service-worker.js', name: 'LivemarkSW' },
   { entry: resolve(root, 'src/content/youtubeContent.ts'), fileName: 'content.js', name: 'LivemarkContent' },
+  { entry: resolve(root, 'src/content/captionBridge.ts'), fileName: 'caption-bridge.js', name: 'LivemarkCaptionBridge' },
   { entry: resolve(root, 'src/sidepanel/sidepanel.ts'), fileName: 'sidepanel.js', name: 'LivemarkPanel' },
   { entry: resolve(root, 'src/options/options.ts'), fileName: 'options.js', name: 'LivemarkOptions' },
 ];

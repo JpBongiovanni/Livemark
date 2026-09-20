@@ -12,7 +12,7 @@ import {
   SlidersHorizontal,
   TriangleAlert,
 } from "lucide-react";
-import { AppHeader } from "@/components/studio/app-header";
+import { AppHeader, UNPACKED_ZIP_URL } from "@/components/studio/app-header";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -270,11 +270,17 @@ export function HelpPage() {
             </p>
             <p>
               If CC is not seen: reload the YouTube tab once after installing or
-              updating Livemark (Chrome does not inject into tabs that were
-              already open). Use the player Captions / CC button, not live chat.
-              The overlay must actually print lines — a CC button that is on
-              with no text still has nothing to capture. Marks still save either
-              way. Transcript, SBV, and SRT stay empty until cues exist.
+              updating Livemark. Use the <strong className="text-foreground">player</strong>{" "}
+              Captions / CC button — not live chat, and not Chrome’s own Live
+              Caption (that overlay is outside the page, so Livemark cannot read
+              it). Auto-captions must print lines on the video. Marks still save
+              either way.
+            </p>
+            <p>
+              Alt+Shift+S is also handled on the YouTube page and in the side
+              panel. Unpacked Chrome installs often leave the command unbound —
+              set it under chrome://extensions/shortcuts, or just focus the live
+              tab / panel and press the keys.
             </p>
           </Section>
 
@@ -409,16 +415,29 @@ export function HelpPage() {
           >
             <p>
               Requires Chrome 120+. Load the unpacked build, then pin the icon.
-              The in-preview <strong className="text-foreground">Unpacked build</strong>{" "}
-              button cannot save files to your computer — grab the zip from chat
-              or from the private GitHub repo (
-              <span className="font-mono text-[13px] text-paper">
-                public/livemark-unpacked.zip
-              </span>
-              ).
+              Download:{" "}
+              <a
+                href={UNPACKED_ZIP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-paper underline-offset-4 hover:underline"
+              >
+                livemark-unpacked.zip
+              </a>
             </p>
             <ol className="mt-3 list-decimal space-y-2 pl-5">
-              <li>Download Unpacked build from the header (or build from the repo).</li>
+              <li>
+                Download{" "}
+                <a
+                  href={UNPACKED_ZIP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-paper underline-offset-4 hover:underline"
+                >
+                  livemark-unpacked.zip
+                </a>
+                .
+              </li>
               <li>
                 Open{" "}
                 <span className="font-mono text-[13px] text-paper">

@@ -32,11 +32,24 @@
 		try {
 			return await chrome.tabs.sendMessage(tab.id, message);
 		} catch (err) {
-			console.debug("[Livemark] tab message", err);
-			return {
-				ok: false,
-				error: String(err)
-			};
+			try {
+				await chrome.scripting.executeScript({
+					target: { tabId: tab.id },
+					files: ["caption-bridge.js"],
+					world: "MAIN"
+				});
+				await chrome.scripting.executeScript({
+					target: { tabId: tab.id },
+					files: ["content.js"]
+				});
+				return await chrome.tabs.sendMessage(tab.id, message);
+			} catch (inner) {
+				console.debug("[Livemark] tab message", err, inner);
+				return {
+					ok: false,
+					error: String(inner)
+				};
+			}
 		}
 	}
 	chrome.commands.onCommand.addListener((command) => {
@@ -61,6 +74,14 @@
 				const tabId = sender.tab?.id ?? (await youtubeTab())?.id;
 				if (tabId != null) await openPanel(tabId);
 				sendResponse({ ok: true });
+				return;
+			}
+			if (msg?.type === "MARK_NOW" || msg?.type === "SAVE_MARK") {
+				sendResponse(await sendToYoutube(msg) ?? { ok: true });
+				return;
+			}
+			if (msg?.type === "GET_TAB_CONTEXT" || msg?.type === "PING") {
+				sendResponse(await sendToYoutube(msg));
 				return;
 			}
 			if (msg?.type === "SESSION_ENDED" && sender.tab?.id != null) lastVideoByTab.set(sender.tab.id, msg.videoId);

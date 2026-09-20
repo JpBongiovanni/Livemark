@@ -14,12 +14,17 @@ import {
 import { detectPageContext } from './streamDetector';
 import { findVideo, readPlayerClock } from './playerClock';
 import { captionsPresent, startCaptionObserver } from './captionObserver';
+import { isLivemarkHotkey } from '../shared/keys';
+
+const SKIP_FRAME =
+  location.pathname.includes('live_chat') || location.href.includes('live_chat_replay');
 
 let currentVideoId: string | null = null;
 let currentSessionId: string | null = null;
 let lastStatus: StreamSession['status'] | 'unknown' = 'unknown';
 let stopCaptions: (() => void) | null = null;
 let videoObserver: MutationObserver | null = null;
+let lastMarkAt = 0;
 
 function log(...args: unknown[]): void {
   console.debug('[Livemark]', ...args);
@@ -33,16 +38,14 @@ async function ensureSession(): Promise<void> {
     return;
   }
   currentVideoId = ctx.videoId;
-  if (ctx.status !== 'ended') {
-    const store = await loadStore();
-    const session = await upsertLiveSession({
-      videoId: ctx.videoId,
-      title: ctx.title,
-      defaultOffsetMs: store.options.defaultOffsetMs,
-    });
-    currentSessionId = session.id;
-    if (lastStatus !== 'live') log('session', session.id, ctx.videoId, ctx.status);
-  }
+  const store = await loadStore();
+  const session = await upsertLiveSession({
+    videoId: ctx.videoId,
+    title: ctx.title,
+    defaultOffsetMs: store.options.defaultOffsetMs,
+  });
+  currentSessionId = session.id;
+  if (lastStatus !== ctx.status) log('session', session.id, ctx.videoId, ctx.status);
   if (lastStatus === 'live' && ctx.status !== 'live' && ctx.status !== 'unknown') {
     const ended = await markSessionEnded(ctx.videoId);
     if (ended) {
@@ -77,6 +80,8 @@ function watchPlayerRebuild(): void {
 }
 
 async function snapshotMark(source: 'hotkey' | 'button', title?: string): Promise<void> {
+  if (source === 'hotkey' && Date.now() - lastMarkAt < 600) return;
+  lastMarkAt = Date.now();
   await ensureSession();
   const store = await loadStore();
   const session = store.sessions.find((s) => s.id === currentSessionId);
@@ -141,13 +146,29 @@ function onNavigate(): void {
 }
 
 try {
-  document.addEventListener('yt-navigate-finish', onNavigate);
-  window.addEventListener('popstate', onNavigate);
-  watchPlayerRebuild();
-  onNavigate();
-  setInterval(() => {
-    void ensureSession();
-  }, 5000);
+  if (!SKIP_FRAME) {
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        const which = isLivemarkHotkey(e);
+        if (!which) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (which === 'save-mark') void snapshotMark('hotkey');
+        if (which === 'open-panel') {
+          chrome.runtime.sendMessage({ type: 'OPEN_SIDEPANEL' } satisfies RuntimeMessage).catch(() => undefined);
+        }
+      },
+      true,
+    );
+    document.addEventListener('yt-navigate-finish', onNavigate);
+    window.addEventListener('popstate', onNavigate);
+    watchPlayerRebuild();
+    onNavigate();
+    setInterval(() => {
+      void ensureSession();
+    }, 5000);
+  }
 } catch (err) {
   log('init', err);
 }

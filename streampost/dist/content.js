@@ -342,11 +342,9 @@
 		".caption-window span",
 		"[class*=\"caption-segment\"]"
 	];
-	var CC_BUTTON = [
-		".ytp-subtitles-button[aria-pressed=\"true\"]",
-		"button.ytp-subtitles-button[aria-pressed=\"true\"]",
-		".ytp-chrome-controls .ytp-subtitles-button[aria-pressed=\"true\"]"
-	];
+	function bridge() {
+		return document.getElementById("livemark-bridge");
+	}
 	function textFromNodes(selector) {
 		const nodes = document.querySelectorAll(selector);
 		if (!nodes.length) return "";
@@ -362,9 +360,7 @@
 		if (!tracks?.length) return "";
 		const parts = [];
 		for (let i = 0; i < tracks.length; i++) {
-			const track = tracks[i];
-			if (track.mode === "disabled") continue;
-			const cues = track.activeCues;
+			const cues = tracks[i].activeCues;
 			if (!cues) continue;
 			for (let j = 0; j < cues.length; j++) {
 				const cue = cues[j];
@@ -374,7 +370,8 @@
 		return normalizeCueText(parts.join(" "));
 	}
 	function captionsEnabled() {
-		for (const sel of CC_BUTTON) if (document.querySelector(sel)) return true;
+		if (bridge()?.dataset.cc === "1") return true;
+		if (document.querySelector(".ytp-subtitles-button[aria-pressed=\"true\"]")) return true;
 		for (const sel of CAPTION_ROOTS) if (document.querySelector(sel)) return true;
 		const video = findVideo();
 		if (video?.textTracks) {
@@ -383,6 +380,8 @@
 		return false;
 	}
 	function readCaptionText() {
+		const fromBridge = normalizeCueText(bridge()?.dataset.text || "");
+		if (fromBridge) return fromBridge;
 		for (const sel of CAPTION_TEXT) {
 			const t = textFromNodes(sel);
 			if (t) return t;
@@ -391,75 +390,123 @@
 			const t = normalizeCueText(document.querySelector(sel)?.textContent || "");
 			if (t) return t;
 		}
-		const fromTracks = readTextTracks();
-		if (fromTracks) return fromTracks;
-		return "";
+		return readTextTracks();
 	}
 	function captionsPresent() {
 		return captionsEnabled() || Boolean(readCaptionText());
 	}
+	function emitCue(sessionId, startMs, endMs, text, onCues) {
+		onCues([{
+			id: newId(),
+			sessionId,
+			startMs,
+			endMs: Math.max(startMs + 400, endMs),
+			text,
+			source: "youtube-live-cc",
+			capturedAtMs: Date.now()
+		}]);
+	}
+	async function pullTimedText(url, afterMs) {
+		try {
+			const sep = url.includes("?") ? "&" : "?";
+			const res = await fetch(`${url}${sep}fmt=json3`, { credentials: "include" });
+			if (!res.ok) return null;
+			const events = (await res.json()).events || [];
+			let best = null;
+			for (const ev of events) {
+				const start = Number(ev.tStartMs) || 0;
+				if (start < afterMs) continue;
+				const text = normalizeCueText((ev.segs || []).map((s) => s.utf8 || "").join(""));
+				if (!text) continue;
+				if (!best || start >= best.startMs) best = {
+					text,
+					startMs: start
+				};
+			}
+			return best;
+		} catch {
+			return null;
+		}
+	}
 	function startCaptionObserver(opts) {
 		let lastText = "";
-		let lastStart = 0;
+		let lastTimed = -1;
 		let timer = null;
 		let observer = null;
 		const flush = () => {
 			timer = null;
 			const text = readCaptionText();
-			if (!text) return;
 			const sessionId = opts.getSessionId();
 			if (!sessionId) return;
-			if (text === lastText) return;
+			if (!text || text === lastText) return;
 			const startMs = readPlayerClock().rawElapsedMs;
-			if (lastText) opts.onCues([{
-				id: newId(),
-				sessionId,
-				startMs: lastStart,
-				endMs: Math.max(lastStart + 400, startMs),
-				text: lastText,
-				source: "youtube-live-cc",
-				capturedAtMs: Date.now()
-			}]);
+			emitCue(sessionId, startMs, startMs + 2e3, text, opts.onCues);
 			lastText = text;
-			lastStart = startMs;
 		};
 		const schedule = () => {
 			if (timer != null) return;
-			timer = window.setTimeout(flush, 200);
+			timer = window.setTimeout(flush, 180);
 		};
 		const bind = () => {
 			observer?.disconnect();
 			const targets = [];
 			const player = document.querySelector("#movie_player") ?? document.querySelector(".html5-video-player") ?? document.body;
 			if (player) targets.push(player);
-			for (const sel of CAPTION_ROOTS) {
-				const el = document.querySelector(sel);
-				if (el && !targets.includes(el)) targets.push(el);
-			}
+			const node = bridge();
+			if (node) targets.push(node);
 			observer = new MutationObserver(schedule);
 			for (const t of targets) observer.observe(t, {
 				childList: true,
 				subtree: true,
-				characterData: true
+				characterData: true,
+				attributes: true,
+				attributeFilter: ["data-text", "data-cc"]
 			});
+		};
+		const pollTimed = async () => {
+			const url = bridge()?.dataset.track;
+			const sessionId = opts.getSessionId();
+			if (!url || !sessionId) return;
+			const next = await pullTimedText(url, lastTimed + 1);
+			if (!next) return;
+			lastTimed = next.startMs;
+			if (next.text === lastText) return;
+			emitCue(sessionId, next.startMs, next.startMs + 2500, next.text, opts.onCues);
+			lastText = next.text;
+			next.startMs;
 		};
 		bind();
 		const rebind = window.setInterval(bind, 4e3);
-		const poll = window.setInterval(schedule, 400);
+		const poll = window.setInterval(schedule, 350);
+		const timed = window.setInterval(() => {
+			pollTimed();
+		}, 2e3);
 		return () => {
 			if (timer != null) window.clearTimeout(timer);
 			window.clearInterval(rebind);
 			window.clearInterval(poll);
+			window.clearInterval(timed);
 			observer?.disconnect();
 			if (lastText) flush();
 		};
 	}
 	//#endregion
+	//#region streampost/src/shared/keys.ts
+	/** Page-level fallback when Chrome has not bound unpacked-extension commands. */
+	function isLivemarkHotkey(e) {
+		if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.repeat) return null;
+		if (e.code === "KeyS" || e.key === "S" || e.key === "s") return "save-mark";
+		if (e.code === "KeyE" || e.key === "E" || e.key === "e") return "open-panel";
+		return null;
+	}
+	//#endregion
 	//#region streampost/src/content/youtubeContent.ts
+	var SKIP_FRAME = location.pathname.includes("live_chat") || location.href.includes("live_chat_replay");
 	var currentSessionId = null;
 	var lastStatus = "unknown";
 	var stopCaptions = null;
 	var videoObserver = null;
+	var lastMarkAt = 0;
 	function log(...args) {
 		console.debug("[Livemark]", ...args);
 	}
@@ -470,16 +517,14 @@
 			return;
 		}
 		ctx.videoId;
-		if (ctx.status !== "ended") {
-			const store = await loadStore();
-			const session = await upsertLiveSession({
-				videoId: ctx.videoId,
-				title: ctx.title,
-				defaultOffsetMs: store.options.defaultOffsetMs
-			});
-			currentSessionId = session.id;
-			if (lastStatus !== "live") log("session", session.id, ctx.videoId, ctx.status);
-		}
+		const store = await loadStore();
+		const session = await upsertLiveSession({
+			videoId: ctx.videoId,
+			title: ctx.title,
+			defaultOffsetMs: store.options.defaultOffsetMs
+		});
+		currentSessionId = session.id;
+		if (lastStatus !== ctx.status) log("session", session.id, ctx.videoId, ctx.status);
 		if (lastStatus === "live" && ctx.status !== "live" && ctx.status !== "unknown") {
 			const ended = await markSessionEnded(ctx.videoId);
 			if (ended) chrome.runtime.sendMessage({
@@ -516,6 +561,8 @@
 		maybeRebind();
 	}
 	async function snapshotMark(source, title) {
+		if (source === "hotkey" && Date.now() - lastMarkAt < 600) return;
+		lastMarkAt = Date.now();
 		await ensureSession();
 		const store = await loadStore();
 		const session = store.sessions.find((s) => s.id === currentSessionId);
@@ -584,13 +631,23 @@
 		}
 	}
 	try {
-		document.addEventListener("yt-navigate-finish", onNavigate);
-		window.addEventListener("popstate", onNavigate);
-		watchPlayerRebuild();
-		onNavigate();
-		setInterval(() => {
-			ensureSession();
-		}, 5e3);
+		if (!SKIP_FRAME) {
+			window.addEventListener("keydown", (e) => {
+				const which = isLivemarkHotkey(e);
+				if (!which) return;
+				e.preventDefault();
+				e.stopPropagation();
+				if (which === "save-mark") snapshotMark("hotkey");
+				if (which === "open-panel") chrome.runtime.sendMessage({ type: "OPEN_SIDEPANEL" }).catch(() => void 0);
+			}, true);
+			document.addEventListener("yt-navigate-finish", onNavigate);
+			window.addEventListener("popstate", onNavigate);
+			watchPlayerRebuild();
+			onNavigate();
+			setInterval(() => {
+				ensureSession();
+			}, 5e3);
+		}
 	} catch (err) {
 		log("init", err);
 	}

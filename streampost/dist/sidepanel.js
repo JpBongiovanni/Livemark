@@ -356,6 +356,15 @@
 		return `${videoId || "stream"}-${y}${m}${d}.txt`;
 	}
 	//#endregion
+	//#region streampost/src/shared/keys.ts
+	/** Page-level fallback when Chrome has not bound unpacked-extension commands. */
+	function isLivemarkHotkey(e) {
+		if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.repeat) return null;
+		if (e.code === "KeyS" || e.key === "S" || e.key === "s") return "save-mark";
+		if (e.code === "KeyE" || e.key === "E" || e.key === "e") return "open-panel";
+		return null;
+	}
+	//#endregion
 	//#region streampost/src/sidepanel/sidepanel.ts
 	var root = document.getElementById("app");
 	var store = null;
@@ -495,16 +504,10 @@
 		document.getElementById("markform")?.addEventListener("submit", (e) => {
 			e.preventDefault();
 			const title = titleInput?.value.trim() || s.options.defaultMarkTitle || "Mark";
-			chrome.tabs.query({
-				active: true,
-				currentWindow: true
-			}, (tabs) => {
-				const id = tabs[0]?.id;
-				if (id != null) chrome.tabs.sendMessage(id, {
-					type: "SAVE_MARK",
-					title,
-					source: "button"
-				});
+			chrome.runtime.sendMessage({
+				type: "SAVE_MARK",
+				title,
+				source: "button"
 			});
 			if (titleInput) titleInput.value = "";
 			setTimeout(() => void refresh(), 200);
@@ -616,10 +619,14 @@
 			return;
 		}
 		try {
-			tab = await chrome.tabs.sendMessage(active.id, { type: "GET_TAB_CONTEXT" });
-			if (!tab || tab.type !== "TAB_CONTEXT") tab = {
+			const result = await chrome.runtime.sendMessage({ type: "GET_TAB_CONTEXT" });
+			tab = result && typeof result === "object" && result.type === "TAB_CONTEXT" ? result : {
 				type: "TAB_CONTEXT",
 				onYoutube: true
+			};
+			if (!tab.videoId && active?.title) tab = {
+				...tab,
+				title: active.title
 			};
 		} catch {
 			tab = {
@@ -643,6 +650,19 @@
 	});
 	askTab();
 	setInterval(() => void askTab(), 2e3);
+	window.addEventListener("keydown", (e) => {
+		const which = isLivemarkHotkey(e);
+		if (!which) return;
+		e.preventDefault();
+		if (which === "save-mark") {
+			chrome.runtime.sendMessage({
+				type: "MARK_NOW",
+				source: "hotkey"
+			});
+			lastMarkId = "focus";
+			setTimeout(() => void refresh(), 250);
+		}
+	}, true);
 	loadStore().then((s) => {
 		if (s.options.defaultOffsetMs) saveOptions({});
 	});

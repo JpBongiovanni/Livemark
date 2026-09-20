@@ -114,6 +114,18 @@
 		prepend.addEventListener("change", persist);
 		ts.addEventListener("change", persist);
 		off.addEventListener("change", persist);
+		const status = document.getElementById("shortcut-status");
+		try {
+			const cmds = await chrome.commands.getAll();
+			const save = cmds.find((c) => c.name === "save-mark");
+			const panel = cmds.find((c) => c.name === "open-panel");
+			if (status) status.textContent = save?.shortcut ? `Chrome binding: Save mark ${save.shortcut}${panel?.shortcut ? ` · Panel ${panel.shortcut}` : ""}` : "Chrome has not bound Alt+Shift+S (typical for unpacked extensions). Click below to assign it, or just press Alt+Shift+S while the YouTube tab or the Livemark panel is focused.";
+		} catch {
+			if (status) status.textContent = "Open Chrome shortcut settings to bind Alt+Shift+S.";
+		}
+		document.getElementById("open-shortcuts")?.addEventListener("click", () => {
+			chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
+		});
 	}
 	init();
 	//#endregion
