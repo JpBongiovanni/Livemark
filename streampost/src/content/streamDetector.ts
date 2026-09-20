@@ -49,13 +49,25 @@ function playerResponse(): Record<string, unknown> | null {
 }
 
 function isLiveFromDom(): boolean | null {
-  if (document.querySelector('.ytp-live-badge')) return true;
+  if (document.querySelector('.ytp-live-badge-is-live')) return true;
+  const liveBadge = document.querySelector('.ytp-live-badge');
+  if (liveBadge) {
+    const liveText = (liveBadge.textContent || '').toLowerCase();
+    if (liveText.includes('live') || liveBadge.className.includes('is-live')) return true;
+    return true;
+  }
+  if (document.querySelector('.html5-video-player.ytp-live, .ytp-offline-slate')) {
+    if (document.querySelector('.ytp-offline-slate')) return false;
+  }
+  if (document.querySelector('.html5-video-player.ytp-live')) return true;
   if (document.querySelector('.ytp-offline-slate')) return false;
-  const badge = document.querySelector('span.LiveBadge, .badge-style-type-live-now');
+  const badge = document.querySelector(
+    'span.LiveBadge, .badge-style-type-live-now, .ytp-live, ytd-badge-supported-renderer[aria-label*="LIVE" i]',
+  );
   if (badge) return true;
   const watching = document.querySelector('[class*="view-count"]');
   const t = watching?.textContent?.toLowerCase() ?? '';
-  if (t.includes('watching') && t.includes('now')) return true;
+  if (t.includes('watching') && (t.includes('now') || t.includes('waiting'))) return true;
   return null;
 }
 

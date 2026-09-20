@@ -269,8 +269,12 @@ export function HelpPage() {
               extension, with sample lines instead of a real player.
             </p>
             <p>
-              If CC is not detected, marks still save. Transcript, SBV, and SRT
-              will be empty until cues exist.
+              If CC is not seen: reload the YouTube tab once after installing or
+              updating Livemark (Chrome does not inject into tabs that were
+              already open). Use the player Captions / CC button, not live chat.
+              The overlay must actually print lines — a CC button that is on
+              with no text still has nothing to capture. Marks still save either
+              way. Transcript, SBV, and SRT stay empty until cues exist.
             </p>
           </Section>
 
@@ -403,7 +407,16 @@ export function HelpPage() {
             title="Chrome extension"
             kicker="08"
           >
-            <p>Requires Chrome 120+. Load the unpacked build, then pin the icon.</p>
+            <p>
+              Requires Chrome 120+. Load the unpacked build, then pin the icon.
+              The in-preview <strong className="text-foreground">Unpacked build</strong>{" "}
+              button cannot save files to your computer — grab the zip from chat
+              or from the private GitHub repo (
+              <span className="font-mono text-[13px] text-paper">
+                public/livemark-unpacked.zip
+              </span>
+              ).
+            </p>
             <ol className="mt-3 list-decimal space-y-2 pl-5">
               <li>Download Unpacked build from the header (or build from the repo).</li>
               <li>

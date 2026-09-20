@@ -79,6 +79,7 @@ export type RuntimeMessage =
       status?: StreamSession['status'];
       rawElapsedMs?: number;
       captionsDetected?: boolean;
+      needsReload?: boolean;
     }
   | { type: 'SESSION_ENDED'; sessionId: string; videoId: string }
   | { type: 'PING' }

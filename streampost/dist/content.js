@@ -206,11 +206,20 @@
 		return null;
 	}
 	function isLiveFromDom() {
-		if (document.querySelector(".ytp-live-badge")) return true;
+		if (document.querySelector(".ytp-live-badge-is-live")) return true;
+		const liveBadge = document.querySelector(".ytp-live-badge");
+		if (liveBadge) {
+			if ((liveBadge.textContent || "").toLowerCase().includes("live") || liveBadge.className.includes("is-live")) return true;
+			return true;
+		}
+		if (document.querySelector(".html5-video-player.ytp-live, .ytp-offline-slate")) {
+			if (document.querySelector(".ytp-offline-slate")) return false;
+		}
+		if (document.querySelector(".html5-video-player.ytp-live")) return true;
 		if (document.querySelector(".ytp-offline-slate")) return false;
-		if (document.querySelector("span.LiveBadge, .badge-style-type-live-now")) return true;
+		if (document.querySelector("span.LiveBadge, .badge-style-type-live-now, .ytp-live, ytd-badge-supported-renderer[aria-label*=\"LIVE\" i]")) return true;
 		const t = document.querySelector("[class*=\"view-count\"]")?.textContent?.toLowerCase() ?? "";
-		if (t.includes("watching") && t.includes("now")) return true;
+		if (t.includes("watching") && (t.includes("now") || t.includes("waiting"))) return true;
 		return null;
 	}
 	function detectPageContext() {
@@ -316,39 +325,78 @@
 	//#region streampost/src/content/captionObserver.ts
 	var CAPTION_ROOTS = [
 		".ytp-caption-window-container",
-		".caption-window",
+		"#ytp-caption-window-container",
 		".ytp-caption-window-bottom",
-		"#ytp-caption-window-container"
+		".ytp-caption-window-rollup",
+		".ytp-caption-window",
+		".caption-window",
+		"[id^=\"caption-window\"]",
+		".html5-video-player .captions-text"
 	];
 	var CAPTION_TEXT = [
 		".ytp-caption-segment",
 		".caption-visual-line",
 		"span.captions-text",
-		".ytp-caption-window-container span"
+		".captions-text",
+		".ytp-caption-window-container span",
+		".caption-window span",
+		"[class*=\"caption-segment\"]"
 	];
-	function captionsPresent() {
-		for (const sel of CAPTION_ROOTS) {
-			const root = document.querySelector(sel);
-			if (root && (root.textContent || "").trim()) return true;
+	var CC_BUTTON = [
+		".ytp-subtitles-button[aria-pressed=\"true\"]",
+		"button.ytp-subtitles-button[aria-pressed=\"true\"]",
+		".ytp-chrome-controls .ytp-subtitles-button[aria-pressed=\"true\"]"
+	];
+	function textFromNodes(selector) {
+		const nodes = document.querySelectorAll(selector);
+		if (!nodes.length) return "";
+		const parts = [];
+		nodes.forEach((n) => {
+			const t = n.textContent?.trim();
+			if (t) parts.push(t);
+		});
+		return normalizeCueText(parts.join(" "));
+	}
+	function readTextTracks() {
+		const tracks = findVideo()?.textTracks;
+		if (!tracks?.length) return "";
+		const parts = [];
+		for (let i = 0; i < tracks.length; i++) {
+			const track = tracks[i];
+			if (track.mode === "disabled") continue;
+			const cues = track.activeCues;
+			if (!cues) continue;
+			for (let j = 0; j < cues.length; j++) {
+				const cue = cues[j];
+				if (cue.text) parts.push(cue.text);
+			}
+		}
+		return normalizeCueText(parts.join(" "));
+	}
+	function captionsEnabled() {
+		for (const sel of CC_BUTTON) if (document.querySelector(sel)) return true;
+		for (const sel of CAPTION_ROOTS) if (document.querySelector(sel)) return true;
+		const video = findVideo();
+		if (video?.textTracks) {
+			for (let i = 0; i < video.textTracks.length; i++) if (video.textTracks[i].mode === "showing") return true;
 		}
 		return false;
 	}
 	function readCaptionText() {
 		for (const sel of CAPTION_TEXT) {
-			const nodes = document.querySelectorAll(sel);
-			if (!nodes.length) continue;
-			const parts = [];
-			nodes.forEach((n) => {
-				const t = n.textContent?.trim();
-				if (t) parts.push(t);
-			});
-			if (parts.length) return normalizeCueText(parts.join(" "));
+			const t = textFromNodes(sel);
+			if (t) return t;
 		}
 		for (const sel of CAPTION_ROOTS) {
 			const t = normalizeCueText(document.querySelector(sel)?.textContent || "");
 			if (t) return t;
 		}
+		const fromTracks = readTextTracks();
+		if (fromTracks) return fromTracks;
 		return "";
+	}
+	function captionsPresent() {
+		return captionsEnabled() || Boolean(readCaptionText());
 	}
 	function startCaptionObserver(opts) {
 		let lastText = "";
@@ -381,10 +429,12 @@
 		};
 		const bind = () => {
 			observer?.disconnect();
-			const targets = [document.body];
+			const targets = [];
+			const player = document.querySelector("#movie_player") ?? document.querySelector(".html5-video-player") ?? document.body;
+			if (player) targets.push(player);
 			for (const sel of CAPTION_ROOTS) {
 				const el = document.querySelector(sel);
-				if (el) targets.push(el);
+				if (el && !targets.includes(el)) targets.push(el);
 			}
 			observer = new MutationObserver(schedule);
 			for (const t of targets) observer.observe(t, {
@@ -395,9 +445,11 @@
 		};
 		bind();
 		const rebind = window.setInterval(bind, 4e3);
+		const poll = window.setInterval(schedule, 400);
 		return () => {
 			if (timer != null) window.clearTimeout(timer);
 			window.clearInterval(rebind);
+			window.clearInterval(poll);
 			observer?.disconnect();
 			if (lastText) flush();
 		};
@@ -418,7 +470,7 @@
 			return;
 		}
 		ctx.videoId;
-		if (ctx.status === "live") {
+		if (ctx.status !== "ended") {
 			const store = await loadStore();
 			const session = await upsertLiveSession({
 				videoId: ctx.videoId,
@@ -426,7 +478,7 @@
 				defaultOffsetMs: store.options.defaultOffsetMs
 			});
 			currentSessionId = session.id;
-			if (lastStatus !== "live") log("live session", session.id, ctx.videoId);
+			if (lastStatus !== "live") log("session", session.id, ctx.videoId, ctx.status);
 		}
 		if (lastStatus === "live" && ctx.status !== "live" && ctx.status !== "unknown") {
 			const ended = await markSessionEnded(ctx.videoId);
@@ -449,14 +501,19 @@
 	}
 	function watchPlayerRebuild() {
 		videoObserver?.disconnect();
-		videoObserver = new MutationObserver(() => {
-			if (!findVideo()) return;
+		let lastVideo = null;
+		const maybeRebind = () => {
+			const video = findVideo();
+			if (!video || video === lastVideo) return;
+			lastVideo = video;
 			attachCaptionObserver();
-		});
+		};
+		videoObserver = new MutationObserver(maybeRebind);
 		videoObserver.observe(document.documentElement, {
 			childList: true,
 			subtree: true
 		});
+		maybeRebind();
 	}
 	async function snapshotMark(source, title) {
 		await ensureSession();

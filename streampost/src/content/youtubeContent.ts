@@ -33,7 +33,7 @@ async function ensureSession(): Promise<void> {
     return;
   }
   currentVideoId = ctx.videoId;
-  if (ctx.status === 'live') {
+  if (ctx.status !== 'ended') {
     const store = await loadStore();
     const session = await upsertLiveSession({
       videoId: ctx.videoId,
@@ -41,7 +41,7 @@ async function ensureSession(): Promise<void> {
       defaultOffsetMs: store.options.defaultOffsetMs,
     });
     currentSessionId = session.id;
-    if (lastStatus !== 'live') log('live session', session.id, ctx.videoId);
+    if (lastStatus !== 'live') log('session', session.id, ctx.videoId, ctx.status);
   }
   if (lastStatus === 'live' && ctx.status !== 'live' && ctx.status !== 'unknown') {
     const ended = await markSessionEnded(ctx.videoId);
@@ -64,11 +64,16 @@ function attachCaptionObserver(): void {
 
 function watchPlayerRebuild(): void {
   videoObserver?.disconnect();
-  videoObserver = new MutationObserver(() => {
-    if (!findVideo()) return;
+  let lastVideo: HTMLVideoElement | null = null;
+  const maybeRebind = () => {
+    const video = findVideo();
+    if (!video || video === lastVideo) return;
+    lastVideo = video;
     attachCaptionObserver();
-  });
+  };
+  videoObserver = new MutationObserver(maybeRebind);
   videoObserver.observe(document.documentElement, { childList: true, subtree: true });
+  maybeRebind();
 }
 
 async function snapshotMark(source: 'hotkey' | 'button', title?: string): Promise<void> {

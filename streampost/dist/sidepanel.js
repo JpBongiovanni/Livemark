@@ -477,7 +477,7 @@
     </section>
     <section class="section">
       <h2>Transcript preview</h2>
-      ${tab.captionsDetected || previewCues.length ? previewCues.map((c) => `<div class="cue"><b>${formatClock(c.startMs)}</b>${esc(c.text)}</div>`).join("") || `<div class="empty">Waiting for caption chips…</div>` : `<div class="empty">CC not detected. Enable Live captions / CC on the YouTube player so Livemark can accumulate cues.</div>`}
+      ${tab.needsReload ? `<div class="warn">Reload the YouTube tab once so Livemark can attach. Then turn CC on the player, not chat.</div>` : tab.captionsDetected || previewCues.length ? previewCues.map((c) => `<div class="cue"><b>${formatClock(c.startMs)}</b>${esc(c.text)}</div>`).join("") || `<div class="empty">CC is on. Waiting for the next spoken line…</div>` : `<div class="empty">CC not seen on the player yet. Reload the YouTube tab, then turn on Captions / CC on the video (the player button, not live chat). Auto-captions must actually be producing lines.</div>`}
     </section>
     <section class="section">
       <h2>Export</h2>
@@ -625,7 +625,8 @@
 			tab = {
 				type: "TAB_CONTEXT",
 				onYoutube: true,
-				title: active?.title
+				title: active?.title,
+				needsReload: true
 			};
 		}
 		await refresh();
