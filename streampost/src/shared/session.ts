@@ -1,6 +1,7 @@
-import type { CaptionCue, StreamSession, TimestampMark } from './types';
-import { applyOffset } from './time';
-import { mutateStore, sessionCues, type StoreShape } from './storage';
+import type { CaptionCue, StreamSession, TimestampMark } from './types.ts';
+import { VOICE_TITLE_WINDOW_MS } from './types.ts';
+import { applyOffset } from './time.ts';
+import { mutateStore, sessionCues, type StoreShape } from './storage.ts';
 
 export function newId(): string {
   return crypto.randomUUID();
@@ -15,12 +16,17 @@ export function clipMarkTitle(text: string, max = 80): string {
   return (sp > 32 ? cut.slice(0, sp) : cut).trim();
 }
 
-/** Hotkey with no typed title: latest spoken line, else the default. */
+/** Hotkey with no typed title: what you just said, else latest caption, else Mark. */
 export function titleForQuickMark(
   store: StoreShape,
   sessionId: string,
   liveText?: string,
+  now = Date.now(),
 ): string {
+  const voice = store.voice;
+  const freshVoice = now - (voice?.lastFinalAtMs || 0) < VOICE_TITLE_WINDOW_MS;
+  const fromVoice = clipMarkTitle(voice?.interim || (freshVoice ? voice?.lastFinal : '') || '');
+  if (fromVoice) return fromVoice;
   const live = clipMarkTitle(liveText || '');
   if (live) return live;
   const cues = sessionCues(store, sessionId).sort(

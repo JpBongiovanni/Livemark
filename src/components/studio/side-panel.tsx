@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,7 +35,6 @@ export function SidePanel() {
   const marksRaw = useDemoStore((s) => s.marks);
   const cuesRaw = useDemoStore((s) => s.cues);
   const rawElapsedMs = useDemoStore((s) => s.rawElapsedMs);
-  const defaultMarkTitle = useDemoStore((s) => s.defaultMarkTitle);
   const autoPrependStreamStart = useDemoStore((s) => s.autoPrependStreamStart);
   const transcriptTimestamps = useDemoStore((s) => s.transcriptTimestamps);
   const chrono = useDemoStore((s) => s.chrono);
@@ -50,9 +49,79 @@ export function SidePanel() {
   const setTranscriptTimestamps = useDemoStore((s) => s.setTranscriptTimestamps);
   const draftTitle = useDemoStore((s) => s.draftTitle);
   const setDraftTitle = useDemoStore((s) => s.setDraftTitle);
+  const voiceEnabled = useDemoStore((s) => s.voiceEnabled);
+  const voiceInterim = useDemoStore((s) => s.voiceInterim);
+  const voiceLastFinal = useDemoStore((s) => s.voiceLastFinal);
+  const voiceError = useDemoStore((s) => s.voiceError);
+  const setVoiceEnabled = useDemoStore((s) => s.setVoiceEnabled);
+  const setVoiceHeard = useDemoStore((s) => s.setVoiceHeard);
+  const ingestSpeech = useDemoStore((s) => s.ingestSpeech);
   const [alignMarkId, setAlignMarkId] = useState("");
   const [alignVod, setAlignVod] = useState("");
   const [alignError, setAlignError] = useState("");
+
+  useEffect(() => {
+    if (!voiceEnabled) return;
+    type Rec = {
+      continuous: boolean;
+      interimResults: boolean;
+      lang: string;
+      start: () => void;
+      stop: () => void;
+      onresult: ((event: {
+        resultIndex: number;
+        results: ArrayLike<{ isFinal: boolean; 0?: { transcript?: string } }>;
+      }) => void) | null;
+      onerror: ((event: { error: string }) => void) | null;
+    };
+    const w = window as unknown as {
+      SpeechRecognition?: new () => Rec;
+      webkitSpeechRecognition?: new () => Rec;
+    };
+    const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SR) {
+      setVoiceHeard({ error: "Speech recognition is not available in this browser." });
+      return;
+    }
+    const rec = new SR();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = navigator.language || "en-US";
+    rec.onresult = (event) => {
+      let interim = "";
+      let finals = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const piece = event.results[i][0]?.transcript || "";
+        if (event.results[i].isFinal) finals += `${piece} `;
+        else interim += piece;
+      }
+      const finalText = finals.replace(/\s+/g, " ").trim();
+      const interimText = interim.replace(/\s+/g, " ").trim();
+      if (interimText) setVoiceHeard({ interim: interimText, error: "" });
+      if (finalText) ingestSpeech(finalText);
+    };
+    rec.onerror = (event) => {
+      if (event.error === "no-speech" || event.error === "aborted") return;
+      setVoiceHeard({
+        error:
+          event.error === "not-allowed"
+            ? "Microphone blocked. Allow mic for this page."
+            : event.error,
+      });
+    };
+    try {
+      rec.start();
+    } catch {
+      /* already started */
+    }
+    return () => {
+      try {
+        rec.stop();
+      } catch {
+        /* ignore */
+      }
+    };
+  }, [voiceEnabled, ingestSpeech, setVoiceHeard]);
 
   const offset = session.timeOffsetMs;
 
@@ -246,6 +315,29 @@ export function SidePanel() {
 
       <section className="rounded-lg border border-border bg-surface p-3">
         <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">
+          Voice titles
+        </h3>
+        <Button
+          type="button"
+          size="sm"
+          variant={voiceEnabled ? "default" : "secondary"}
+          onClick={() => setVoiceEnabled(!voiceEnabled)}
+        >
+          {voiceEnabled ? "Listening" : "Listen to mic"}
+        </Button>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {voiceError
+            ? voiceError
+            : voiceEnabled
+              ? voiceInterim || voiceLastFinal
+                ? `Heard: ${voiceInterim || voiceLastFinal}`
+                : "Speak, then save a mark. Uses your mic on the live clock — not delayed YouTube CC."
+              : "Optional. Smash a mark and the title is what you just said."}
+        </p>
+      </section>
+
+      <section className="rounded-lg border border-border bg-surface p-3">
+        <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">
           New mark
         </h3>
         <form
@@ -258,7 +350,7 @@ export function SidePanel() {
           <Input
             id="mark-title"
             maxLength={80}
-            placeholder="Latest caption, or type a title"
+            placeholder="What you just said, or type a title"
             value={draftTitle}
             onChange={(e) => setDraftTitle(e.target.value)}
             aria-label="Mark title"

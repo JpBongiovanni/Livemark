@@ -126,9 +126,24 @@ function render(): void {
       </form>
     </section>
     <section class="section">
+      <h2>Voice titles</h2>
+      <div class="row wrap">
+        <button class="tiny ${s.voice.enabled ? 'primary' : ''}" data-act="voice">${s.voice.enabled ? 'Listening' : 'Listen to mic'}</button>
+      </div>
+      <p class="empty">${
+        s.voice.error
+          ? esc(s.voice.error)
+          : s.voice.enabled
+            ? s.voice.interim || s.voice.lastFinal
+              ? `Heard: ${esc(s.voice.interim || s.voice.lastFinal)}`
+              : 'Listening… speak, then Alt+Shift+S. Uses your mic, not delayed YouTube CC.'
+            : 'Optional. Maps what you just said to the live clock when you smash a mark. Allow the microphone once.'
+      }</p>
+    </section>
+    <section class="section">
       <h2>New mark</h2>
       <form id="markform" class="row">
-        <input id="marktitle" class="grow" type="text" maxlength="80" placeholder="Latest caption, or type a title" />
+        <input id="marktitle" class="grow" type="text" maxlength="80" placeholder="What you just said, or type a title" />
         <button class="primary" type="submit">Save</button>
       </form>
     </section>
@@ -250,6 +265,11 @@ function render(): void {
   root.querySelector('[data-act="sort"]')?.addEventListener('click', () => {
     chrono = !chrono;
     render();
+  });
+  root.querySelector('[data-act="voice"]')?.addEventListener('click', () => {
+    const next = !s.voice.enabled;
+    void chrome.runtime.sendMessage({ type: next ? 'VOICE_ENABLE' : 'VOICE_DISABLE' } satisfies RuntimeMessage);
+    setTimeout(() => void refresh(), 200);
   });
   root.querySelectorAll('.mark').forEach((row) => {
     const id = (row as HTMLElement).dataset.id!;

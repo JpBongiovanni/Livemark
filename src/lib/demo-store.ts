@@ -29,6 +29,10 @@ export interface DemoState {
   captionIndex: number;
   lastCaptionText: string;
   draftTitle: string;
+  voiceEnabled: boolean;
+  voiceInterim: string;
+  voiceLastFinal: string;
+  voiceError: string;
 }
 
 interface DemoActions {
@@ -49,6 +53,9 @@ interface DemoActions {
   loadSample: () => void;
   resetSession: () => void;
   setDraftTitle: (title: string) => void;
+  setVoiceEnabled: (on: boolean) => void;
+  setVoiceHeard: (partial: { interim?: string; lastFinal?: string; error?: string }) => void;
+  ingestSpeech: (text: string) => void;
 }
 
 function freshSession(): StreamSession {
@@ -79,6 +86,10 @@ function initial(): DemoState {
     captionIndex: 0,
     lastCaptionText: "",
     draftTitle: "",
+    voiceEnabled: false,
+    voiceInterim: "",
+    voiceLastFinal: "",
+    voiceError: "",
   };
 }
 
@@ -151,8 +162,18 @@ export const useDemoStore = create<DemoState & DemoActions>()((set, get) => ({
   },
 
   saveMark: (title, source) => {
-    const { session, rawElapsedMs, defaultMarkTitle, draftTitle, lastCaptionText, cues } = get();
+    const {
+      session,
+      rawElapsedMs,
+      defaultMarkTitle,
+      draftTitle,
+      lastCaptionText,
+      cues,
+      voiceInterim,
+      voiceLastFinal,
+    } = get();
     const fromCue = [...cues].sort((a, b) => b.capturedAtMs - a.capturedAtMs)[0]?.text || "";
+    const fromVoice = (voiceInterim || voiceLastFinal).replace(/\s+/g, " ").trim().slice(0, 80);
     const fromCaption = (lastCaptionText || fromCue).replace(/\s+/g, " ").trim().slice(0, 80);
     const mark: TimestampMark = {
       id: nid(),
@@ -160,7 +181,7 @@ export const useDemoStore = create<DemoState & DemoActions>()((set, get) => ({
       source,
       rawElapsedMs,
       elapsedMs: applyOffset(rawElapsedMs, session.timeOffsetMs),
-      title: (title || draftTitle).trim() || fromCaption || defaultMarkTitle || "Mark",
+      title: (title || draftTitle).trim() || fromVoice || fromCaption || defaultMarkTitle || "Mark",
       createdAtMs: Date.now(),
       createdByRole: "owner",
     };
@@ -236,6 +257,37 @@ export const useDemoStore = create<DemoState & DemoActions>()((set, get) => ({
   resetSession: () =>
     set({ ...initial(), onYoutube: get().onYoutube, ccOn: get().ccOn, draftTitle: "" }),
   setDraftTitle: (title) => set({ draftTitle: title }),
+  setVoiceEnabled: (on) =>
+    set({
+      voiceEnabled: on,
+      voiceError: on ? "" : get().voiceError,
+      voiceInterim: on ? get().voiceInterim : "",
+    }),
+  setVoiceHeard: (partial) =>
+    set({
+      voiceInterim: partial.interim ?? get().voiceInterim,
+      voiceLastFinal: partial.lastFinal ?? get().voiceLastFinal,
+      voiceError: partial.error ?? get().voiceError,
+    }),
+  ingestSpeech: (text) => {
+    const clean = text.replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    const { session, rawElapsedMs } = get();
+    const cue: CaptionCue = {
+      id: nid(),
+      sessionId: session.id,
+      startMs: rawElapsedMs,
+      endMs: rawElapsedMs + 2000,
+      text: clean,
+      source: "speech",
+      capturedAtMs: Date.now(),
+    };
+    set((s) => ({
+      cues: [...s.cues, cue],
+      voiceLastFinal: clean,
+      voiceInterim: "",
+    }));
+  },
 }));
 
 export function hydrateDemoStore() {

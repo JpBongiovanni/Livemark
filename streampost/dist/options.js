@@ -1,10 +1,19 @@
 (function() {
 	//#region streampost/src/shared/types.ts
+	var DEFAULT_VOICE = {
+		enabled: false,
+		listening: false,
+		interim: "",
+		lastFinal: "",
+		lastFinalAtMs: 0,
+		error: ""
+	};
 	var DEFAULT_OPTIONS = {
 		defaultMarkTitle: "Mark",
 		autoPrependStreamStart: true,
 		transcriptTimestamps: true,
-		defaultOffsetMs: 0
+		defaultOffsetMs: 0,
+		voiceTitles: false
 	};
 	//#endregion
 	//#region streampost/src/shared/storage.ts
@@ -14,7 +23,8 @@
 		marks: "sp.marks",
 		cues: "sp.cues",
 		options: "sp.options",
-		activeSessionId: "sp.activeSessionId"
+		activeSessionId: "sp.activeSessionId",
+		voice: "sp.voice"
 	};
 	function emptyStore() {
 		return {
@@ -22,7 +32,8 @@
 			marks: [],
 			cues: [],
 			options: { ...DEFAULT_OPTIONS },
-			activeSessionId: null
+			activeSessionId: null,
+			voice: { ...DEFAULT_VOICE }
 		};
 	}
 	function area() {
@@ -40,7 +51,8 @@
 			KEYS.marks,
 			KEYS.cues,
 			KEYS.options,
-			KEYS.activeSessionId
+			KEYS.activeSessionId,
+			KEYS.voice
 		]);
 		return {
 			sessions: Array.isArray(raw[KEYS.sessions]) ? raw[KEYS.sessions] : [],
@@ -50,7 +62,11 @@
 				...DEFAULT_OPTIONS,
 				...raw[KEYS.options] ?? {}
 			},
-			activeSessionId: typeof raw[KEYS.activeSessionId] === "string" ? raw[KEYS.activeSessionId] : null
+			activeSessionId: typeof raw[KEYS.activeSessionId] === "string" ? raw[KEYS.activeSessionId] : null,
+			voice: {
+				...DEFAULT_VOICE,
+				...raw[KEYS.voice] ?? {}
+			}
 		};
 	}
 	async function saveStore(store) {
@@ -61,7 +77,8 @@
 			[KEYS.marks]: store.marks,
 			[KEYS.cues]: store.cues,
 			[KEYS.options]: store.options,
-			[KEYS.activeSessionId]: store.activeSessionId
+			[KEYS.activeSessionId]: store.activeSessionId,
+			[KEYS.voice]: store.voice
 		});
 	}
 	function evictOldest(store) {
@@ -97,22 +114,27 @@
 		const title = document.getElementById("defaultMarkTitle");
 		const prepend = document.getElementById("autoPrependStreamStart");
 		const ts = document.getElementById("transcriptTimestamps");
+		const voice = document.getElementById("voiceTitles");
 		const off = document.getElementById("defaultOffsetSec");
 		title.value = options.defaultMarkTitle;
 		prepend.checked = options.autoPrependStreamStart;
 		ts.checked = options.transcriptTimestamps;
+		voice.checked = options.voiceTitles;
 		off.value = String(Math.round(options.defaultOffsetMs / 1e3));
 		const persist = () => {
 			saveOptions({
 				defaultMarkTitle: title.value,
 				autoPrependStreamStart: prepend.checked,
 				transcriptTimestamps: ts.checked,
-				defaultOffsetMs: Number(off.value) * 1e3 || 0
+				defaultOffsetMs: Number(off.value) * 1e3 || 0,
+				voiceTitles: voice.checked
 			});
+			chrome.runtime.sendMessage({ type: voice.checked ? "VOICE_ENABLE" : "VOICE_DISABLE" });
 		};
 		title.addEventListener("change", persist);
 		prepend.addEventListener("change", persist);
 		ts.addEventListener("change", persist);
+		voice.addEventListener("change", persist);
 		off.addEventListener("change", persist);
 		const status = document.getElementById("shortcut-status");
 		try {

@@ -1,11 +1,45 @@
 /**
  * MV3 service worker. Routes hotkeys, opens the side panel, tracks last video per tab.
- * No persistent page.
+ * Owns the offscreen speech listener so mic titles keep working if the panel closes.
  */
 
 import type { RuntimeMessage } from '../shared/types';
+import { saveOptions, saveVoice } from '../shared/storage';
 
 const lastVideoByTab = new Map<number, string>();
+const OFFSCREEN_URL = 'offscreen/index.html';
+
+async function ensureOffscreen(): Promise<void> {
+  try {
+    const contexts = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
+    if (contexts.length) return;
+    await chrome.offscreen.createDocument({
+      url: OFFSCREEN_URL,
+      reasons: ['USER_MEDIA'],
+      justification: 'Listen to the streamer microphone for mark titles and voice transcript.',
+    });
+  } catch (err) {
+    console.debug('[Livemark] offscreen', err);
+  }
+}
+
+async function startVoice(): Promise<void> {
+  await saveOptions({ voiceTitles: true });
+  await saveVoice({ enabled: true, error: '' });
+  await ensureOffscreen();
+  chrome.runtime.sendMessage({ type: 'VOICE_START' } satisfies RuntimeMessage).catch(() => undefined);
+}
+
+async function stopVoice(): Promise<void> {
+  await saveOptions({ voiceTitles: false });
+  await saveVoice({ enabled: false, listening: false, interim: '', error: '' });
+  chrome.runtime.sendMessage({ type: 'VOICE_STOP' } satisfies RuntimeMessage).catch(() => undefined);
+  try {
+    await chrome.offscreen.closeDocument();
+  } catch {
+    /* none */
+  }
+}
 
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -84,6 +118,32 @@ chrome.runtime.onMessage.addListener((msg: RuntimeMessage, sender, sendResponse)
     if (msg?.type === 'GET_TAB_CONTEXT' || msg?.type === 'PING') {
       const result = await sendToYoutube(msg);
       sendResponse(result);
+      return;
+    }
+    if (msg?.type === 'VOICE_ENABLE') {
+      await startVoice();
+      sendResponse({ ok: true });
+      return;
+    }
+    if (msg?.type === 'VOICE_DISABLE') {
+      await stopVoice();
+      sendResponse({ ok: true });
+      return;
+    }
+    if (msg?.type === 'VOICE_PARTIAL') {
+      await saveVoice({ interim: msg.text, listening: true, error: '' });
+      sendResponse({ ok: true });
+      return;
+    }
+    if (msg?.type === 'VOICE_FINAL') {
+      await saveVoice({ lastFinal: msg.text, lastFinalAtMs: Date.now(), interim: '', listening: true, error: '' });
+      await sendToYoutube({ type: 'INGEST_SPEECH', text: msg.text });
+      sendResponse({ ok: true });
+      return;
+    }
+    if (msg?.type === 'VOICE_STATUS') {
+      await saveVoice({ listening: msg.listening, error: msg.error || '' });
+      sendResponse({ ok: true });
       return;
     }
     if (msg?.type === 'SESSION_ENDED' && sender.tab?.id != null) {

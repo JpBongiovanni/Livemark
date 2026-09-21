@@ -97,6 +97,25 @@ async function snapshotMark(source: 'hotkey' | 'button', title?: string): Promis
   chrome.runtime.sendMessage({ type: 'FOCUS_MARK_INPUT' } satisfies RuntimeMessage).catch(() => undefined);
 }
 
+async function ingestSpeech(text: string): Promise<void> {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return;
+  await ensureSession();
+  if (!currentSessionId) return;
+  const clock = readPlayerClock();
+  await ingestCues([
+    {
+      id: crypto.randomUUID(),
+      sessionId: currentSessionId,
+      startMs: clock.rawElapsedMs,
+      endMs: clock.rawElapsedMs + 2000,
+      text: clean,
+      source: 'speech',
+      capturedAtMs: Date.now(),
+    },
+  ]);
+}
+
 function tabContext() {
   const ctx = detectPageContext();
   const clock = readPlayerClock();
@@ -122,6 +141,11 @@ chrome.runtime.onMessage.addListener((msg: RuntimeMessage, _s, sendResponse) => 
       }
       if (msg.type === 'SAVE_MARK') {
         await snapshotMark(msg.source ?? 'button', msg.title);
+        sendResponse({ ok: true });
+        return;
+      }
+      if (msg.type === 'INGEST_SPEECH') {
+        await ingestSpeech(msg.text);
         sendResponse({ ok: true });
         return;
       }

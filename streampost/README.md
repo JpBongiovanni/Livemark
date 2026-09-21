@@ -17,8 +17,9 @@ From the repo root you can also run `npm run ext:build`.
 2. Enable **Developer mode**
 3. **Load unpacked** and select this unzipped folder (the one with `manifest.json`)
 4. Pin the Livemark icon
-5. Open a YouTube **live** (live captions / CC on the player if you want a transcript)
+5. Open a YouTube **live**
 6. Open the side panel from the toolbar icon (or `Alt+Shift+E`)
+7. Optional: **Listen to mic** so a quick Alt+Shift+S titles the mark with what you just said (no YouTube CC / low-latency required)
 
 ## Default hotkeys
 
@@ -40,8 +41,8 @@ Offset is applied to exported times. Live `video.currentTime` is not VOD `0:00`.
 
 ## Known limits
 
-- Live **CC must be on** for transcript / SBV / SRT capture. Marks still work without CC.
-- No tab audio capture, Whisper, or YouTube Data API in v1.
+- Quick marks use your **microphone** (Chrome speech recognition) when Voice titles is on. YouTube live CC is optional and often late.
+- No tab audio capture, Whisper, or YouTube Data API.
 - Last **20 sessions** kept locally (FIFO).
 - Do not scrape signed YouTube internals; we only read public player state + caption DOM.
 

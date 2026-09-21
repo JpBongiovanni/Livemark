@@ -2,8 +2,8 @@
  * chrome.storage.local persistence. Cap 20 sessions FIFO so v1 never grows unbounded.
  */
 
-import type { CaptionCue, StreamPostOptions, StreamSession, TimestampMark } from './types';
-import { DEFAULT_OPTIONS } from './types';
+import type { CaptionCue, StreamPostOptions, StreamSession, TimestampMark, VoiceState } from './types.ts';
+import { DEFAULT_OPTIONS, DEFAULT_VOICE } from './types.ts';
 
 const SESSION_CAP = 20;
 
@@ -13,6 +13,7 @@ const KEYS = {
   cues: 'sp.cues',
   options: 'sp.options',
   activeSessionId: 'sp.activeSessionId',
+  voice: 'sp.voice',
 } as const;
 
 export interface StoreShape {
@@ -21,6 +22,7 @@ export interface StoreShape {
   cues: CaptionCue[];
   options: StreamPostOptions;
   activeSessionId: string | null;
+  voice: VoiceState;
 }
 
 function emptyStore(): StoreShape {
@@ -30,6 +32,7 @@ function emptyStore(): StoreShape {
     cues: [],
     options: { ...DEFAULT_OPTIONS },
     activeSessionId: null,
+    voice: { ...DEFAULT_VOICE },
   };
 }
 
@@ -50,6 +53,7 @@ export async function loadStore(): Promise<StoreShape> {
     KEYS.cues,
     KEYS.options,
     KEYS.activeSessionId,
+    KEYS.voice,
   ]);
   return {
     sessions: Array.isArray(raw[KEYS.sessions]) ? raw[KEYS.sessions] : [],
@@ -57,6 +61,7 @@ export async function loadStore(): Promise<StoreShape> {
     cues: Array.isArray(raw[KEYS.cues]) ? raw[KEYS.cues] : [],
     options: { ...DEFAULT_OPTIONS, ...(raw[KEYS.options] ?? {}) },
     activeSessionId: typeof raw[KEYS.activeSessionId] === 'string' ? raw[KEYS.activeSessionId] : null,
+    voice: { ...DEFAULT_VOICE, ...(raw[KEYS.voice] ?? {}) },
   };
 }
 
@@ -69,6 +74,7 @@ async function saveStore(store: StoreShape): Promise<void> {
     [KEYS.cues]: store.cues,
     [KEYS.options]: store.options,
     [KEYS.activeSessionId]: store.activeSessionId,
+    [KEYS.voice]: store.voice,
   });
 }
 
@@ -99,6 +105,14 @@ export async function saveOptions(patch: Partial<StreamPostOptions>): Promise<St
     options: { ...s.options, ...patch },
   }));
   return store.options;
+}
+
+export async function saveVoice(patch: Partial<VoiceState>): Promise<VoiceState> {
+  const store = await mutateStore((s) => ({
+    ...s,
+    voice: { ...s.voice, ...patch },
+  }));
+  return store.voice;
 }
 
 export function sessionMarks(store: StoreShape, sessionId: string): TimestampMark[] {

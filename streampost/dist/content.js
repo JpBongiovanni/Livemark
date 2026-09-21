@@ -1,10 +1,20 @@
 (function() {
 	//#region streampost/src/shared/types.ts
+	var DEFAULT_VOICE = {
+		enabled: false,
+		listening: false,
+		interim: "",
+		lastFinal: "",
+		lastFinalAtMs: 0,
+		error: ""
+	};
+	var VOICE_TITLE_WINDOW_MS = 2e4;
 	var DEFAULT_OPTIONS = {
 		defaultMarkTitle: "Mark",
 		autoPrependStreamStart: true,
 		transcriptTimestamps: true,
-		defaultOffsetMs: 0
+		defaultOffsetMs: 0,
+		voiceTitles: false
 	};
 	//#endregion
 	//#region streampost/src/shared/storage.ts
@@ -14,7 +24,8 @@
 		marks: "sp.marks",
 		cues: "sp.cues",
 		options: "sp.options",
-		activeSessionId: "sp.activeSessionId"
+		activeSessionId: "sp.activeSessionId",
+		voice: "sp.voice"
 	};
 	function emptyStore() {
 		return {
@@ -22,7 +33,8 @@
 			marks: [],
 			cues: [],
 			options: { ...DEFAULT_OPTIONS },
-			activeSessionId: null
+			activeSessionId: null,
+			voice: { ...DEFAULT_VOICE }
 		};
 	}
 	function area() {
@@ -40,7 +52,8 @@
 			KEYS.marks,
 			KEYS.cues,
 			KEYS.options,
-			KEYS.activeSessionId
+			KEYS.activeSessionId,
+			KEYS.voice
 		]);
 		return {
 			sessions: Array.isArray(raw[KEYS.sessions]) ? raw[KEYS.sessions] : [],
@@ -50,7 +63,11 @@
 				...DEFAULT_OPTIONS,
 				...raw[KEYS.options] ?? {}
 			},
-			activeSessionId: typeof raw[KEYS.activeSessionId] === "string" ? raw[KEYS.activeSessionId] : null
+			activeSessionId: typeof raw[KEYS.activeSessionId] === "string" ? raw[KEYS.activeSessionId] : null,
+			voice: {
+				...DEFAULT_VOICE,
+				...raw[KEYS.voice] ?? {}
+			}
 		};
 	}
 	async function saveStore(store) {
@@ -61,7 +78,8 @@
 			[KEYS.marks]: store.marks,
 			[KEYS.cues]: store.cues,
 			[KEYS.options]: store.options,
-			[KEYS.activeSessionId]: store.activeSessionId
+			[KEYS.activeSessionId]: store.activeSessionId,
+			[KEYS.voice]: store.voice
 		});
 	}
 	function evictOldest(store) {
@@ -111,8 +129,12 @@
 		const sp = cut.lastIndexOf(" ");
 		return (sp > 32 ? cut.slice(0, sp) : cut).trim();
 	}
-	/** Hotkey with no typed title: latest spoken line, else the default. */
-	function titleForQuickMark(store, sessionId, liveText) {
+	/** Hotkey with no typed title: what you just said, else latest caption, else Mark. */
+	function titleForQuickMark(store, sessionId, liveText, now = Date.now()) {
+		const voice = store.voice;
+		const freshVoice = now - (voice?.lastFinalAtMs || 0) < VOICE_TITLE_WINDOW_MS;
+		const fromVoice = clipMarkTitle(voice?.interim || (freshVoice ? voice?.lastFinal : "") || "");
+		if (fromVoice) return fromVoice;
 		const live = clipMarkTitle(liveText || "");
 		if (live) return live;
 		const fromCue = clipMarkTitle(sessionCues(store, sessionId).sort((a, b) => b.capturedAtMs - a.capturedAtMs || b.startMs - a.startMs)[0]?.text || "");
@@ -599,6 +621,22 @@
 		});
 		chrome.runtime.sendMessage({ type: "FOCUS_MARK_INPUT" }).catch(() => void 0);
 	}
+	async function ingestSpeech(text) {
+		const clean = text.replace(/\s+/g, " ").trim();
+		if (!clean) return;
+		await ensureSession();
+		if (!currentSessionId) return;
+		const clock = readPlayerClock();
+		await ingestCues([{
+			id: crypto.randomUUID(),
+			sessionId: currentSessionId,
+			startMs: clock.rawElapsedMs,
+			endMs: clock.rawElapsedMs + 2e3,
+			text: clean,
+			source: "speech",
+			capturedAtMs: Date.now()
+		}]);
+	}
 	function tabContext() {
 		const ctx = detectPageContext();
 		const clock = readPlayerClock();
@@ -623,6 +661,11 @@
 				}
 				if (msg.type === "SAVE_MARK") {
 					await snapshotMark(msg.source ?? "button", msg.title);
+					sendResponse({ ok: true });
+					return;
+				}
+				if (msg.type === "INGEST_SPEECH") {
+					await ingestSpeech(msg.text);
 					sendResponse({ ok: true });
 					return;
 				}

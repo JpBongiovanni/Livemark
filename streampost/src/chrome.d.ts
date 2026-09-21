@@ -13,6 +13,8 @@ declare namespace chrome {
       ): void;
     };
     const onInstalled: { addListener(cb: () => void): void };
+    function getContexts(filter: { contextTypes: string[] }): Promise<{ contextType: string }[]>;
+    function getURL(path: string): string;
   }
   namespace storage {
     interface StorageArea {
@@ -32,6 +34,7 @@ declare namespace chrome {
     function query(q: Record<string, unknown>): Promise<Tab[]>;
     function query(q: Record<string, unknown>, cb: (tabs: Tab[]) => void): void;
     function sendMessage(tabId: number, message: unknown): Promise<unknown>;
+    function create(opts: { url: string }): Promise<Tab>;
     const onRemoved: { addListener(cb: (tabId: number) => void): void };
   }
   namespace sidePanel {
@@ -43,6 +46,22 @@ declare namespace chrome {
   }
   namespace commands {
     const onCommand: { addListener(cb: (command: string) => void): void };
+    function getAll(): Promise<{ name?: string; shortcut?: string; description?: string }[]>;
+  }
+  namespace scripting {
+    function executeScript(opts: {
+      target: { tabId: number };
+      files: string[];
+      world?: string;
+    }): Promise<unknown>;
+  }
+  namespace offscreen {
+    function createDocument(opts: {
+      url: string;
+      reasons: string[];
+      justification: string;
+    }): Promise<void>;
+    function closeDocument(): Promise<void>;
   }
 }
 

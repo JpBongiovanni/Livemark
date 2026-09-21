@@ -6,6 +6,7 @@ import {
   Download,
   Keyboard,
   ListOrdered,
+  Mic,
   MonitorPlay,
   Puzzle,
   Radio,
@@ -21,6 +22,7 @@ const SECTIONS = [
   { id: "studio", label: "Studio" },
   { id: "marks", label: "Marks" },
   { id: "captions", label: "Captions" },
+  { id: "voice", label: "Voice titles" },
   { id: "offset", label: "VOD clock" },
   { id: "exports", label: "Exports" },
   { id: "shortcuts", label: "Shortcuts" },
@@ -259,10 +261,10 @@ export function HelpPage() {
             kicker="04"
           >
             <p>
-              Live CC on the YouTube player is the only caption source in v1.
-              The content script reads public player state and caption chips in
-              the DOM. It does not scrape signed internals, capture tab audio, or
-              run speech-to-text.
+              Live CC on the YouTube player is optional. It is often late, and
+              YouTube only offers it on some latency modes. Marks still save
+              without it. Voice titles (your microphone) are the better source
+              for what you just said while live.
             </p>
             <p>
               The transcript preview shows the most recent 20 cues. Export uses
@@ -283,6 +285,30 @@ export function HelpPage() {
               panel. Unpacked Chrome installs often leave the command unbound —
               set it under chrome://extensions/shortcuts, or just focus the live
               tab / panel and press the keys.
+            </p>
+          </Section>
+
+          <Section
+            id="voice"
+            icon={Mic}
+            title="Voice titles"
+            kicker="04b"
+          >
+            <p>
+              YouTube live CC only exists on some latency modes and lags the
+              real talk. That delay does not move the timestamp — the mark time
+              is always the live player clock at the instant you hit Alt+Shift+S.
+              It only mislabels the chapter.
+            </p>
+            <p>
+              Turn on Listen to mic. Livemark listens to your microphone (Chrome’s
+              built-in speech recognition — not tab audio, not Whisper). A quick
+              mark uses the last ~20 seconds of what you said. Final phrases also
+              land in the transcript / SBV so you are not stuck on YouTube CC.
+            </p>
+            <p>
+              Chrome will ask for microphone access once. Allow Livemark. You can
+              still type a title to override what it heard.
             </p>
           </Section>
 
@@ -515,9 +541,9 @@ export function HelpPage() {
                 Live player time is not VOD time. Align one mark to the replay
                 before you trust SBV, SRT, or chapters.
               </Li>
-              <Li>Live CC must be on for transcript / SBV / SRT capture.</Li>
-              <Li>Marks still work with CC off.</Li>
-              <Li>No tab audio capture, Whisper, or YouTube Data API in v1.</Li>
+              <Li>Live CC is optional. Voice titles use your mic instead of delayed YouTube captions.</Li>
+              <Li>Marks still work with CC off and with the mic off.</Li>
+              <Li>No tab audio capture, Whisper, or YouTube Data API. Mic speech uses Chrome’s built-in recognizer.</Li>
               <Li>Last 20 sessions kept locally (FIFO). Older ones drop off.</Li>
               <Li>
                 Only public player state and caption DOM are read. Signed YouTube

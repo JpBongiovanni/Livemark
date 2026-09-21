@@ -43,15 +43,36 @@ export interface CaptionCue {
   startMs: number;
   endMs: number;
   text: string;
-  source: 'youtube-live-cc' | 'manual';
+  source: 'youtube-live-cc' | 'manual' | 'speech';
   capturedAtMs: number;
 }
+
+export interface VoiceState {
+  enabled: boolean;
+  listening: boolean;
+  interim: string;
+  lastFinal: string;
+  lastFinalAtMs: number;
+  error: string;
+}
+
+export const DEFAULT_VOICE: VoiceState = {
+  enabled: false,
+  listening: false,
+  interim: '',
+  lastFinal: '',
+  lastFinalAtMs: 0,
+  error: '',
+};
+
+export const VOICE_TITLE_WINDOW_MS = 20_000;
 
 export interface StreamPostOptions {
   defaultMarkTitle: string;
   autoPrependStreamStart: boolean;
   transcriptTimestamps: boolean;
   defaultOffsetMs: number;
+  voiceTitles: boolean;
 }
 
 export const DEFAULT_OPTIONS: StreamPostOptions = {
@@ -59,6 +80,7 @@ export const DEFAULT_OPTIONS: StreamPostOptions = {
   autoPrependStreamStart: true,
   transcriptTimestamps: true,
   defaultOffsetMs: 0,
+  voiceTitles: false,
 };
 
 /** Typed message union between SW, content script, and side panel. */
@@ -83,7 +105,15 @@ export type RuntimeMessage =
     }
   | { type: 'SESSION_ENDED'; sessionId: string; videoId: string }
   | { type: 'PING' }
-  | { type: 'PONG' };
+  | { type: 'PONG' }
+  | { type: 'VOICE_ENABLE' }
+  | { type: 'VOICE_DISABLE' }
+  | { type: 'VOICE_START' }
+  | { type: 'VOICE_STOP' }
+  | { type: 'VOICE_PARTIAL'; text: string }
+  | { type: 'VOICE_FINAL'; text: string }
+  | { type: 'VOICE_STATUS'; listening: boolean; error?: string }
+  | { type: 'INGEST_SPEECH'; text: string };
 
 export type RuntimeResponse =
   | { ok: true }

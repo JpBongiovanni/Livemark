@@ -13,6 +13,7 @@ const entries = [
   { entry: resolve(root, 'src/content/captionBridge.ts'), fileName: 'caption-bridge.js', name: 'LivemarkCaptionBridge' },
   { entry: resolve(root, 'src/sidepanel/sidepanel.ts'), fileName: 'sidepanel.js', name: 'LivemarkPanel' },
   { entry: resolve(root, 'src/options/options.ts'), fileName: 'options.js', name: 'LivemarkOptions' },
+  { entry: resolve(root, 'src/offscreen/speech.ts'), fileName: 'offscreen.js', name: 'LivemarkSpeech' },
 ];
 
 let first = true;
@@ -42,6 +43,7 @@ for (const e of entries) {
 
 mkdirSync(resolve(outDir, 'sidepanel'), { recursive: true });
 mkdirSync(resolve(outDir, 'options'), { recursive: true });
+mkdirSync(resolve(outDir, 'offscreen'), { recursive: true });
 mkdirSync(resolve(outDir, 'icons'), { recursive: true });
 
 const panelHtml = `<!doctype html>
@@ -64,6 +66,7 @@ const optionsHtml = readFileSync(resolve(root, 'src/options/index.html'), 'utf8'
 
 writeFileSync(resolve(outDir, 'sidepanel/index.html'), panelHtml);
 writeFileSync(resolve(outDir, 'options/index.html'), optionsHtml);
+cpSync(resolve(root, 'src/offscreen/index.html'), resolve(outDir, 'offscreen/index.html'));
 cpSync(resolve(root, 'src/sidepanel/sidepanel.css'), resolve(outDir, 'sidepanel/sidepanel.css'));
 cpSync(resolve(root, 'src/options/options.css'), resolve(outDir, 'options/options.css'));
 cpSync(resolve(root, 'manifest.json'), resolve(outDir, 'manifest.json'));

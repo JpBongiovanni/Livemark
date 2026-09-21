@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Livemark",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Owner-only YouTube Live side panel: timestamp marks, live captions, chapter / SBV / SRT export.",
   "minimum_chrome_version": "120",
   "icons": {
@@ -25,7 +25,7 @@
     "service_worker": "service-worker.js"
   },
   "options_page": "options/index.html",
-  "permissions": ["storage", "sidePanel", "activeTab", "scripting", "tabs"],
+  "permissions": ["storage", "sidePanel", "activeTab", "scripting", "tabs", "offscreen"],
   "host_permissions": [
     "https://www.youtube.com/*",
     "https://youtube.com/*",

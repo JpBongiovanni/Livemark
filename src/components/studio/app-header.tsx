@@ -1,13 +1,15 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Download, Keyboard } from "lucide-react";
 import { LivemarkMark } from "@/components/studio/logo";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const NAV = [
   { to: "/", label: "Studio" },
   { to: "/help", label: "Help" },
 ] as const;
+
+export const UNPACKED_ZIP_URL =
+  "https://github.com/JpBongiovanni/Livemark/blob/main/public/livemark-unpacked.zip";
 
 export function AppHeader() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -59,12 +61,15 @@ export function AppHeader() {
             <Keyboard className="size-3.5" />
             Alt+Shift+E panel
           </span>
-          <Button asChild variant="secondary" size="sm">
-            <a href="/livemark-unpacked.zip" download>
-              <Download />
-              Unpacked build
-            </a>
-          </Button>
+          <a
+            href={UNPACKED_ZIP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-9 items-center gap-1.5 text-sm font-medium text-paper underline-offset-4 hover:underline"
+          >
+            <Download className="size-3.5" />
+            Unpacked build
+          </a>
         </div>
       </div>
     </header>
