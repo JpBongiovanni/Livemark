@@ -1,9 +1,34 @@
 import type { CaptionCue, StreamSession, TimestampMark } from './types';
 import { applyOffset } from './time';
-import { mutateStore, type StoreShape } from './storage';
+import { mutateStore, sessionCues, type StoreShape } from './storage';
 
 export function newId(): string {
   return crypto.randomUUID();
+}
+
+export function clipMarkTitle(text: string, max = 80): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const sp = cut.lastIndexOf(' ');
+  return (sp > 32 ? cut.slice(0, sp) : cut).trim();
+}
+
+/** Hotkey with no typed title: latest spoken line, else the default. */
+export function titleForQuickMark(
+  store: StoreShape,
+  sessionId: string,
+  liveText?: string,
+): string {
+  const live = clipMarkTitle(liveText || '');
+  if (live) return live;
+  const cues = sessionCues(store, sessionId).sort(
+    (a, b) => b.capturedAtMs - a.capturedAtMs || b.startMs - a.startMs,
+  );
+  const fromCue = clipMarkTitle(cues[0]?.text || '');
+  if (fromCue) return fromCue;
+  return (store.options.defaultMarkTitle || 'Mark').trim() || 'Mark';
 }
 
 export async function upsertLiveSession(input: {

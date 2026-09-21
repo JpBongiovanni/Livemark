@@ -128,7 +128,7 @@ function render(): void {
     <section class="section">
       <h2>New mark</h2>
       <form id="markform" class="row">
-        <input id="marktitle" class="grow" type="text" maxlength="80" placeholder="${esc(s.options.defaultMarkTitle || 'Mark')}" />
+        <input id="marktitle" class="grow" type="text" maxlength="80" placeholder="Latest caption, or type a title" />
         <button class="primary" type="submit">Save</button>
       </form>
     </section>
@@ -180,7 +180,7 @@ function render(): void {
 
   document.getElementById('markform')?.addEventListener('submit', (e) => {
     e.preventDefault();
-    const title = titleInput?.value.trim() || s.options.defaultMarkTitle || 'Mark';
+    const title = titleInput?.value.trim() || '';
     void chrome.runtime.sendMessage({ type: 'SAVE_MARK', title, source: 'button' } satisfies RuntimeMessage);
     if (titleInput) titleInput.value = '';
     setTimeout(() => void refresh(), 200);

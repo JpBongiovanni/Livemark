@@ -151,14 +151,16 @@ export const useDemoStore = create<DemoState & DemoActions>()((set, get) => ({
   },
 
   saveMark: (title, source) => {
-    const { session, rawElapsedMs, defaultMarkTitle, draftTitle } = get();
+    const { session, rawElapsedMs, defaultMarkTitle, draftTitle, lastCaptionText, cues } = get();
+    const fromCue = [...cues].sort((a, b) => b.capturedAtMs - a.capturedAtMs)[0]?.text || "";
+    const fromCaption = (lastCaptionText || fromCue).replace(/\s+/g, " ").trim().slice(0, 80);
     const mark: TimestampMark = {
       id: nid(),
       sessionId: session.id,
       source,
       rawElapsedMs,
       elapsedMs: applyOffset(rawElapsedMs, session.timeOffsetMs),
-      title: (title || draftTitle).trim() || defaultMarkTitle || "Mark",
+      title: (title || draftTitle).trim() || fromCaption || defaultMarkTitle || "Mark",
       createdAtMs: Date.now(),
       createdByRole: "owner",
     };

@@ -258,7 +258,7 @@ export function SidePanel() {
           <Input
             id="mark-title"
             maxLength={80}
-            placeholder={defaultMarkTitle || "Mark"}
+            placeholder="Latest caption, or type a title"
             value={draftTitle}
             onChange={(e) => setDraftTitle(e.target.value)}
             aria-label="Mark title"

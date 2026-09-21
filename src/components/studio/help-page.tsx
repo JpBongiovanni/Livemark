@@ -244,9 +244,11 @@ export function HelpPage() {
               line is added on export.
             </p>
             <p>
-              Default title is “Mark” (changeable in Options). Max length is 80
-              characters. Source is recorded as hotkey, button, or auto so a later
-              collab mode can tell who wrote what.
+              Default title is the latest caption line when you smash Alt+Shift+S
+              without typing. If no cue exists yet it falls back to “Mark”
+              (changeable in Options). Max length is 80 characters. Source is
+              recorded as hotkey, button, or auto so a later collab mode can tell
+              who wrote what.
             </p>
           </Section>
 

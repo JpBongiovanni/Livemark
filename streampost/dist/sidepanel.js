@@ -469,7 +469,7 @@
     <section class="section">
       <h2>New mark</h2>
       <form id="markform" class="row">
-        <input id="marktitle" class="grow" type="text" maxlength="80" placeholder="${esc(s.options.defaultMarkTitle || "Mark")}" />
+        <input id="marktitle" class="grow" type="text" maxlength="80" placeholder="Latest caption, or type a title" />
         <button class="primary" type="submit">Save</button>
       </form>
     </section>
@@ -503,7 +503,7 @@
 		if (lastMarkId) titleInput?.focus();
 		document.getElementById("markform")?.addEventListener("submit", (e) => {
 			e.preventDefault();
-			const title = titleInput?.value.trim() || s.options.defaultMarkTitle || "Mark";
+			const title = titleInput?.value.trim() || "";
 			chrome.runtime.sendMessage({
 				type: "SAVE_MARK",
 				title,

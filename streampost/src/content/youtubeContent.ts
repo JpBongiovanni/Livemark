@@ -9,11 +9,12 @@ import {
   addMark,
   ingestCues,
   markSessionEnded,
+  titleForQuickMark,
   upsertLiveSession,
 } from '../shared/session';
 import { detectPageContext } from './streamDetector';
 import { findVideo, readPlayerClock } from './playerClock';
-import { captionsPresent, startCaptionObserver } from './captionObserver';
+import { captionsPresent, readCaptionText, startCaptionObserver } from './captionObserver';
 import { isLivemarkHotkey } from '../shared/keys';
 
 const SKIP_FRAME =
@@ -90,7 +91,8 @@ async function snapshotMark(source: 'hotkey' | 'button', title?: string): Promis
     return;
   }
   const clock = readPlayerClock();
-  const label = (title ?? store.options.defaultMarkTitle ?? 'Mark').trim() || 'Mark';
+  const typed = title?.trim();
+  const label = typed || titleForQuickMark(store, session.id, readCaptionText());
   await addMark({ session, rawElapsedMs: clock.rawElapsedMs, title: label, source });
   chrome.runtime.sendMessage({ type: 'FOCUS_MARK_INPUT' } satisfies RuntimeMessage).catch(() => undefined);
 }

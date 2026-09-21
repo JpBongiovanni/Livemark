@@ -81,6 +81,9 @@
 		await saveStore(next);
 		return next;
 	}
+	function sessionCues(store, sessionId) {
+		return store.cues.filter((c) => c.sessionId === sessionId);
+	}
 	//#endregion
 	//#region streampost/src/shared/time.ts
 	/**
@@ -99,6 +102,22 @@
 	//#region streampost/src/shared/session.ts
 	function newId() {
 		return crypto.randomUUID();
+	}
+	function clipMarkTitle(text, max = 80) {
+		const clean = text.replace(/\s+/g, " ").trim();
+		if (!clean) return "";
+		if (clean.length <= max) return clean;
+		const cut = clean.slice(0, max);
+		const sp = cut.lastIndexOf(" ");
+		return (sp > 32 ? cut.slice(0, sp) : cut).trim();
+	}
+	/** Hotkey with no typed title: latest spoken line, else the default. */
+	function titleForQuickMark(store, sessionId, liveText) {
+		const live = clipMarkTitle(liveText || "");
+		if (live) return live;
+		const fromCue = clipMarkTitle(sessionCues(store, sessionId).sort((a, b) => b.capturedAtMs - a.capturedAtMs || b.startMs - a.startMs)[0]?.text || "");
+		if (fromCue) return fromCue;
+		return (store.options.defaultMarkTitle || "Mark").trim() || "Mark";
 	}
 	async function upsertLiveSession(input) {
 		let created = null;
@@ -571,7 +590,7 @@
 			return;
 		}
 		const clock = readPlayerClock();
-		const label = (title ?? store.options.defaultMarkTitle ?? "Mark").trim() || "Mark";
+		const label = title?.trim() || titleForQuickMark(store, session.id, readCaptionText());
 		await addMark({
 			session,
 			rawElapsedMs: clock.rawElapsedMs,
